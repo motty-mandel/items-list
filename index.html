@@ -13,6 +13,32 @@
     <script src="app.js" defer></script>
 </head>
 <body>
+    <dialog class="install-guide" id="install-guide" aria-labelledby="install-guide-title" aria-describedby="install-guide-intro">
+        <div class="install-guide-content">
+            <p class="eyebrow">Take your list with you</p>
+            <h2 id="install-guide-title">Add this site to your home screen</h2>
+            <p class="install-guide-intro" id="install-guide-intro">Open Household List like an app, right from your home screen.</p>
+            <div class="install-instructions">
+                <section aria-labelledby="iphone-install-title">
+                    <h3 id="iphone-install-title">iPhone or iPad</h3>
+                    <ol>
+                        <li>Open this page in <strong>Safari</strong>.</li>
+                        <li>Tap the <strong>Share</strong> button.</li>
+                        <li>Scroll down and tap <strong>Add to Home Screen</strong>, then tap <strong>Add</strong>.</li>
+                    </ol>
+                </section>
+                <section aria-labelledby="android-install-title">
+                    <h3 id="android-install-title">Android</h3>
+                    <ol>
+                        <li>Open this page in <strong>Chrome</strong>.</li>
+                        <li>Tap the <strong>three-dot menu</strong> in the top corner.</li>
+                        <li>Tap <strong>Install app</strong> or <strong>Add to Home screen</strong>, then confirm.</li>
+                    </ol>
+                </section>
+            </div>
+            <button class="install-guide-dismiss" id="install-guide-dismiss" type="button">Got it</button>
+        </div>
+    </dialog>
     <main class="app-shell">
         <header class="topbar">
             <a class="brand" href="#categories" aria-label="Household List home">

@@ -1,5 +1,6 @@
 const STORAGE_KEY = "little-home-list-items";
 const CATEGORY_STORAGE_KEY = "little-home-list-categories";
+const INSTALL_GUIDE_STORAGE_KEY = "little-home-list-install-guide-seen";
 const TABLE_NAME = "household_items";
 const CATEGORY_TABLE_NAME = "household_categories";
 const SUPABASE_SDK_URL = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
@@ -53,6 +54,8 @@ const emptyState = document.querySelector("#empty-state");
 const notice = document.querySelector("#notice");
 const syncState = document.querySelector("#sync-state");
 const syncLabel = document.querySelector("#sync-label");
+const installGuide = document.querySelector("#install-guide");
+const installGuideDismiss = document.querySelector("#install-guide-dismiss");
 
 const config = window.HOUSEHOLD_SUPABASE_CONFIG || {};
 const supabaseUrl = typeof config.url === "string" ? config.url.trim() : "";
@@ -76,6 +79,35 @@ let initializingSync = false;
 let retrySyncOnCompletion = false;
 let currentPage = "categories";
 let previousPage = null;
+
+function showInstallGuideOnFirstVisit() {
+    const isInstalledApp = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+    if (isInstalledApp) {
+        return;
+    }
+
+    try {
+        if (localStorage.getItem(INSTALL_GUIDE_STORAGE_KEY) === "true") {
+            return;
+        }
+    } catch (error) {
+        console.error("Could not check whether the install guide was already shown.", error);
+    }
+
+    installGuide.showModal();
+}
+
+installGuideDismiss.addEventListener("click", () => {
+    installGuide.close();
+});
+
+installGuide.addEventListener("close", () => {
+    try {
+        localStorage.setItem(INSTALL_GUIDE_STORAGE_KEY, "true");
+    } catch (error) {
+        console.error("Could not save that the install guide was dismissed.", error);
+    }
+});
 
 function findCategory(name) {
     const normalizedName = name.toLocaleLowerCase();
@@ -940,6 +972,7 @@ function initializeCloudSync() {
 }
 
 renderItems();
+showInstallGuideOnFirstVisit();
 
 if (!hasAnyConfig) {
     setSyncStatus("local", "Local only");

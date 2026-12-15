@@ -37,6 +37,96 @@ select {
     padding: 28px 0 34px;
 }
 
+.install-guide {
+    width: min(100% - 32px, 560px);
+    max-height: min(90vh, 760px);
+    padding: 0;
+    border: 1px solid rgba(47, 68, 56, 0.12);
+    border-radius: 20px;
+    background: #fffefa;
+    color: var(--ink);
+    box-shadow: 0 24px 80px rgba(31, 45, 36, 0.24);
+}
+
+.install-guide::backdrop {
+    background: rgba(31, 45, 36, 0.42);
+    backdrop-filter: blur(3px);
+}
+
+.install-guide-content {
+    padding: 30px;
+}
+
+.install-guide-content .eyebrow {
+    margin-bottom: 10px;
+}
+
+.install-guide-content h2 {
+    margin: 0;
+    color: #25372f;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: clamp(26px, 6vw, 34px);
+    font-weight: 400;
+    letter-spacing: -0.035em;
+    line-height: 1.1;
+}
+
+.install-guide-intro {
+    margin: 12px 0 20px;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.install-instructions {
+    display: grid;
+    gap: 14px;
+}
+
+.install-instructions section {
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: #fbfbf7;
+}
+
+.install-instructions h3 {
+    margin: 0 0 7px;
+    color: var(--green);
+    font-size: 13px;
+}
+
+.install-instructions ol {
+    margin: 0;
+    padding-left: 20px;
+    color: #58665d;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.install-guide-dismiss {
+    display: block;
+    min-height: 42px;
+    margin: 20px 0 0 auto;
+    padding: 0 18px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--green);
+    color: #fffefa;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 650;
+}
+
+.install-guide-dismiss:hover {
+    background: #294a3a;
+}
+
+.install-guide-dismiss:focus-visible {
+    outline: 3px solid #a7bd9e;
+    outline-offset: 3px;
+}
+
 .topbar,
 .brand,
 .sync-state,
@@ -577,6 +667,10 @@ h1 span {
 }
 
 @media (max-width: 520px) {
+    .install-guide-content {
+        padding: 23px;
+    }
+
     .app-shell {
         width: min(100% - 24px, 460px);
         padding-top: 17px;
