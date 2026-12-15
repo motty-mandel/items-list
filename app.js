@@ -1,29 +1,36 @@
 const STORAGE_KEY = "little-home-list-items";
+const CATEGORY_STORAGE_KEY = "little-home-list-categories";
 const TABLE_NAME = "household_items";
+const CATEGORY_TABLE_NAME = "household_categories";
 const SUPABASE_SDK_URL = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
-const categories = [
-    { name: "Kitchen", subcategories: ["Fridge", "Freezer", "Pantry", "Cabinets", "Countertop"] },
-    { name: "Bathroom" },
-    { name: "Cleaning" },
-    { name: "Laundry" },
-    { name: "Bedroom" },
-    { name: "Living room" },
-    { name: "Outdoor" },
-    { name: "Other" }
+const defaultCategoryNames = [
+    "Kitchen",
+    "Bathroom",
+    "Cleaning",
+    "Laundry",
+    "Bedroom",
+    "Living room",
+    "Outdoor",
+    "Other"
 ];
+const categories = defaultCategoryNames.map((name) => ({ name }));
+const defaultCategoryNameSet = new Set(defaultCategoryNames.map((name) => name.toLocaleLowerCase()));
 const starterItems = [
-    { id: "starter-1", name: "Dish soap", category: "Kitchen", subcategory: "Countertop" },
-    { id: "starter-2", name: "Laundry detergent", category: "Laundry", subcategory: null },
-    { id: "starter-3", name: "Paper towels", category: "Kitchen", subcategory: "Pantry" },
-    { id: "starter-4", name: "Light bulbs", category: "Other", subcategory: null },
-    { id: "starter-5", name: "Batteries", category: "Other", subcategory: null }
+    { id: "starter-1", name: "Dish soap", category: "Kitchen", buy_quantity: 0 },
+    { id: "starter-2", name: "Laundry detergent", category: "Laundry", buy_quantity: 0 },
+    { id: "starter-3", name: "Paper towels", category: "Kitchen", buy_quantity: 0 },
+    { id: "starter-4", name: "Light bulbs", category: "Other", buy_quantity: 0 },
+    { id: "starter-5", name: "Batteries", category: "Other", buy_quantity: 0 }
 ];
 
 const form = document.querySelector("#add-form");
 const input = document.querySelector("#item-input");
 const addButton = document.querySelector("#add-button");
-const categorySelect = document.querySelector("#item-category");
-const subcategorySelect = document.querySelector("#item-subcategory");
+const categoryForm = document.querySelector("#category-form");
+const categoryInput = document.querySelector("#category-name");
+const categorySaveButton = document.querySelector("#save-category-button");
+const categoryToggle = document.querySelector("#category-toggle");
+const categoryTools = document.querySelector("#category-tools");
 const categoryGroups = document.querySelector("#category-groups");
 const categoryDetail = document.querySelector("#category-detail");
 const categoryBack = document.querySelector("#category-back");
@@ -31,6 +38,13 @@ const categoryItems = document.querySelector("#category-items");
 const categoryPageTitle = document.querySelector("#category-page-title");
 const categoryItemCount = document.querySelector("#category-item-count");
 const categoryEmptyState = document.querySelector("#category-empty-state");
+const shoppingDetail = document.querySelector("#shopping-detail");
+const shoppingBack = document.querySelector("#shopping-back");
+const shoppingItems = document.querySelector("#shopping-items");
+const shoppingCount = document.querySelector("#shopping-count");
+const shoppingItemCount = document.querySelector("#shopping-item-count");
+const shoppingEmptyState = document.querySelector("#shopping-empty-state");
+const clearShoppingListButton = document.querySelector("#clear-shopping-list");
 const homeIntro = document.querySelector("#home-intro");
 const listHeading = document.querySelector(".list-heading");
 const listCard = document.querySelector("#list-card");
@@ -53,10 +67,67 @@ let hasLoadedSharedItems = false;
 let refreshFailed = false;
 let applyingSnapshot = false;
 let queuedChanges = [];
+let queuedCategoryChanges = [];
 let addingItem = false;
+let addingCategory = false;
+let clearingShoppingList = false;
+let updatingQuantityIds = new Set();
 let initializingSync = false;
 let retrySyncOnCompletion = false;
-let canReturnToCategories = false;
+let currentPage = "categories";
+let previousPage = null;
+
+function findCategory(name) {
+    const normalizedName = name.toLocaleLowerCase();
+    return categories.find((category) => category.name.toLocaleLowerCase() === normalizedName) || null;
+}
+
+function ensureCategory(name) {
+    const cleanedName = typeof name === "string" ? name.trim() : "";
+    if (!cleanedName) {
+        return null;
+    }
+
+    const existingCategory = findCategory(cleanedName);
+    if (existingCategory) {
+        return existingCategory;
+    }
+
+    const category = { name: cleanedName };
+    categories.push(category);
+    return category;
+}
+
+function persistCategories() {
+    try {
+        const customCategories = categories
+            .filter((category) => !defaultCategoryNameSet.has(category.name.toLocaleLowerCase()))
+            .map((category) => category.name);
+        localStorage.setItem(CATEGORY_STORAGE_KEY, JSON.stringify(customCategories));
+    } catch (error) {
+        console.error("Could not save household categories on this device.", error);
+        setNotice("The category list could not be saved on this device.");
+    }
+}
+
+function loadSavedCategories() {
+    try {
+        const savedCategories = localStorage.getItem(CATEGORY_STORAGE_KEY);
+        if (savedCategories === null) {
+            return;
+        }
+
+        const parsedCategories = JSON.parse(savedCategories);
+        if (Array.isArray(parsedCategories) && parsedCategories.every((name) => typeof name === "string")) {
+            parsedCategories.forEach(ensureCategory);
+        }
+    } catch (error) {
+        console.error("Could not read saved household categories.", error);
+        setNotice("Saved categories could not be read.");
+    }
+}
+
+loadSavedCategories();
 
 function loadItems() {
     try {
@@ -80,42 +151,23 @@ function loadItems() {
 }
 
 let items = loadItems();
+persistCategories();
+currentPage = getCurrentPage();
 
 function normalizeItem(item) {
-    const category = categories.some((entry) => entry.name === item.category) ? item.category : "Other";
-    const subcategories = categories.find((entry) => entry.name === category).subcategories || [];
+    const category = ensureCategory(item.category) || findCategory("Other");
+    let buyQuantity = item.needs_to_buy === true ? 1 : 0;
+    if (Number.isInteger(item.buy_quantity) && item.buy_quantity >= 0 && item.buy_quantity <= 2147483647) {
+        buyQuantity = item.buy_quantity;
+    }
+    const normalizedItem = { ...item };
+    delete normalizedItem.subcategory;
+    delete normalizedItem.needs_to_buy;
     return {
-        ...item,
-        category,
-        subcategory: subcategories.includes(item.subcategory) ? item.subcategory : null
+        ...normalizedItem,
+        category: category.name,
+        buy_quantity: buyQuantity
     };
-}
-
-function populateCategoryOptions() {
-    for (const category of categories) {
-        const option = document.createElement("option");
-        option.value = category.name;
-        option.textContent = category.name;
-        categorySelect.append(option);
-    }
-
-    updateSubcategoryOptions();
-}
-
-function updateSubcategoryOptions() {
-    const category = categories.find((entry) => entry.name === categorySelect.value);
-    const subcategories = category && category.subcategories ? category.subcategories : [];
-    subcategorySelect.replaceChildren();
-
-    for (const subcategory of subcategories) {
-        const option = document.createElement("option");
-        option.value = subcategory;
-        option.textContent = subcategory;
-        subcategorySelect.append(option);
-    }
-
-    subcategorySelect.hidden = subcategories.length === 0;
-    subcategorySelect.disabled = subcategories.length === 0;
 }
 
 function setSyncStatus(state, label) {
@@ -172,12 +224,19 @@ function canEdit() {
 function updateControls() {
     const disabled = !canEdit();
     input.disabled = disabled;
-    categorySelect.disabled = disabled;
-    subcategorySelect.disabled = disabled || subcategorySelect.hidden;
     addButton.disabled = disabled || addingItem;
-    categoryItems.querySelectorAll(".remove-button").forEach((button) => {
-        button.disabled = disabled;
+    const categoryDisabled = hasAnyConfig && !syncReady;
+    categoryToggle.disabled = categoryDisabled || addingCategory;
+    categoryInput.disabled = categoryDisabled || addingCategory;
+    categorySaveButton.disabled = categoryDisabled || addingCategory;
+    listCard.querySelectorAll(".remove-button, .quantity-button").forEach((button) => {
+        const itemId = button.dataset.itemId;
+        const item = items.find((entry) => entry.id === itemId);
+        const atMinimum = button.dataset.action === "decrease" && item && item.buy_quantity === 0;
+        const atMaximum = button.dataset.action === "increase" && item && item.buy_quantity === 2147483647;
+        button.disabled = disabled || updatingQuantityIds.has(itemId) || atMinimum || atMaximum;
     });
+    clearShoppingListButton.disabled = disabled || clearingShoppingList || !items.some((item) => item.buy_quantity > 0);
 }
 
 function sortItems() {
@@ -203,11 +262,46 @@ function createItemRow(item) {
     removeButton.className = "remove-button";
     removeButton.type = "button";
     removeButton.textContent = "×";
+    removeButton.dataset.itemId = item.id;
     removeButton.setAttribute("aria-label", `Remove ${item.name}`);
     removeButton.disabled = !canEdit();
     removeButton.addEventListener("click", () => removeItem(item.id));
 
-    row.append(name, removeButton);
+    const quantityControl = document.createElement("div");
+    quantityControl.className = "quantity-control";
+
+    const minusButton = document.createElement("button");
+    minusButton.className = "quantity-button";
+    minusButton.type = "button";
+    minusButton.textContent = "−";
+    minusButton.dataset.itemId = item.id;
+    minusButton.dataset.action = "decrease";
+    minusButton.setAttribute("aria-label", `Decrease ${item.name} quantity`);
+    minusButton.disabled = !canEdit() || item.buy_quantity === 0;
+    minusButton.addEventListener("click", () => {
+        void setBuyQuantity(item.id, item.buy_quantity - 1);
+    });
+
+    const quantity = document.createElement("span");
+    quantity.className = "quantity-value";
+    quantity.textContent = String(item.buy_quantity);
+    quantity.setAttribute("aria-label", `${item.buy_quantity} to buy`);
+    quantity.setAttribute("aria-live", "polite");
+
+    const plusButton = document.createElement("button");
+    plusButton.className = "quantity-button";
+    plusButton.type = "button";
+    plusButton.textContent = "+";
+    plusButton.dataset.itemId = item.id;
+    plusButton.dataset.action = "increase";
+    plusButton.setAttribute("aria-label", `Increase ${item.name} quantity`);
+    plusButton.disabled = !canEdit() || item.buy_quantity === 2147483647;
+    plusButton.addEventListener("click", () => {
+        void setBuyQuantity(item.id, item.buy_quantity + 1);
+    });
+
+    quantityControl.append(minusButton, quantity, plusButton);
+    row.append(name, quantityControl, removeButton);
     return row;
 }
 
@@ -234,16 +328,19 @@ function getCurrentCategory() {
     }
 }
 
+function getCurrentPage() {
+    if (window.location.hash === "#shopping-list") {
+        return "shopping";
+    }
+    return getCurrentCategory() ? "category" : "categories";
+}
+
 function renderCategoryOverview() {
     categoryGroups.replaceChildren();
 
     for (const category of categories) {
         const section = document.createElement("section");
         section.className = "category-section";
-        if (category.name === "Kitchen") {
-            section.classList.add("category-section--featured");
-        }
-
         const heading = document.createElement("h2");
         heading.className = "category-title";
         const link = document.createElement("a");
@@ -259,20 +356,52 @@ function renderCategoryOverview() {
         heading.append(link);
         section.append(heading);
 
-        if (category.subcategories) {
-            const subcategoryList = document.createElement("div");
-            subcategoryList.className = "subcategory-overview";
-            for (const subcategory of category.subcategories) {
-                const subheading = document.createElement("h3");
-                subheading.className = "subcategory-title";
-                subheading.textContent = subcategory;
-                subcategoryList.append(subheading);
-            }
-            section.append(subcategoryList);
-        }
-
         categoryGroups.append(section);
     }
+}
+
+function replaceCategoriesFromRemote(remoteCategories, remoteItems) {
+    const savedCustomNames = categories
+        .filter((category) => !defaultCategoryNameSet.has(category.name.toLocaleLowerCase()))
+        .map((category) => category.name);
+    categories.splice(0, categories.length, ...defaultCategoryNames.map((name) => ({ name })));
+
+    for (const name of savedCustomNames) {
+        ensureCategory(name);
+    }
+    for (const category of remoteCategories) {
+        ensureCategory(category.name);
+    }
+    for (const item of remoteItems) {
+        ensureCategory(item.category);
+    }
+
+    persistCategories();
+}
+
+function applyRemoteCategoryChange(payload, shouldRender = true) {
+    if (payload.eventType === "DELETE") {
+        return;
+    }
+
+    const name = payload.new && payload.new.name;
+    if (typeof name !== "string" || !name.trim()) {
+        return;
+    }
+
+    ensureCategory(name);
+    persistCategories();
+    if (shouldRender) {
+        renderItems();
+    }
+}
+
+function handleRemoteCategoryChange(payload) {
+    if (applyingSnapshot) {
+        queuedCategoryChanges.push(payload);
+        return;
+    }
+    applyRemoteCategoryChange(payload);
 }
 
 function renderCategoryDetail(category) {
@@ -280,47 +409,46 @@ function renderCategoryDetail(category) {
     categoryPageTitle.textContent = category.name;
     categoryItemCount.textContent = `${matchingItems.length} ${matchingItems.length === 1 ? "item" : "items"}`;
     categoryItems.replaceChildren();
-
-    if (category.subcategories) {
-        for (const subcategory of category.subcategories) {
-            const subsection = document.createElement("section");
-            subsection.className = "subcategory-section";
-            const subheading = document.createElement("h2");
-            subheading.className = "subcategory-title";
-            subheading.textContent = subcategory;
-            subsection.append(subheading);
-
-            const subcategoryItems = matchingItems.filter((item) => item.subcategory === subcategory);
-            subsection.append(createItemsList(subcategoryItems));
-            categoryItems.append(subsection);
-        }
-    } else {
-        categoryItems.append(createItemsList(matchingItems));
-    }
-
+    categoryItems.append(createItemsList(matchingItems));
     categoryEmptyState.hidden = matchingItems.length !== 0;
+}
+
+function renderShoppingList() {
+    const buyItems = items.filter((item) => item.buy_quantity > 0);
+    const buyTotal = buyItems.reduce((total, item) => total + item.buy_quantity, 0);
+    shoppingCount.textContent = String(buyTotal);
+    shoppingItemCount.textContent = `${buyTotal} ${buyTotal === 1 ? "item" : "items"}`;
+    shoppingItems.replaceChildren(createItemsList(buyItems));
+    shoppingEmptyState.hidden = buyItems.length !== 0;
+    updateControls();
 }
 
 function renderCurrentPage() {
     const category = getCurrentCategory();
     const isCategoryPage = Boolean(category);
+    const isShoppingPage = window.location.hash === "#shopping-list";
+    const isDetailPage = isCategoryPage || isShoppingPage;
 
-    homeIntro.hidden = isCategoryPage;
-    listHeading.hidden = isCategoryPage;
-    categoryGroups.hidden = isCategoryPage;
-    emptyState.hidden = isCategoryPage || items.length !== 0;
+    homeIntro.hidden = isDetailPage;
+    categoryTools.hidden = isDetailPage;
+    form.hidden = !isCategoryPage;
+    listHeading.hidden = isDetailPage;
+    categoryGroups.hidden = isDetailPage;
+    emptyState.hidden = isDetailPage || items.length !== 0;
     categoryDetail.hidden = !isCategoryPage;
-    categorySelect.hidden = isCategoryPage;
-    listCard.setAttribute("aria-labelledby", isCategoryPage ? "category-page-title" : "page-title");
-    document.title = isCategoryPage ? `${category.name} | Household List` : "Household List";
+    shoppingDetail.hidden = !isShoppingPage;
+    listCard.setAttribute("aria-labelledby", isCategoryPage ? "category-page-title" : isShoppingPage ? "shopping-page-title" : "page-title");
+    document.title = isCategoryPage ? `${category.name} | Household List` : isShoppingPage ? "Items to buy | Household List" : "Household List";
 
     if (isCategoryPage) {
-        categorySelect.value = category.name;
         input.placeholder = `Add an item to ${category.name}...`;
-        updateSubcategoryOptions();
         renderCategoryDetail(category);
     } else {
         input.placeholder = "Add an item...";
+    }
+
+    if (isShoppingPage) {
+        renderShoppingList();
     }
 
     updateControls();
@@ -331,6 +459,7 @@ function renderItems() {
     const itemTotal = items.length;
     count.textContent = `${itemTotal} ${itemTotal === 1 ? "item" : "items"}`;
     emptyState.textContent = "Your list is empty. Choose a category above and add something you need at home.";
+    shoppingCount.textContent = String(items.reduce((total, item) => total + item.buy_quantity, 0));
     renderCurrentPage();
 }
 
@@ -351,7 +480,7 @@ function applyRemoteChange(payload, shouldRender = true) {
             id: row.id,
             name: row.name,
             category: row.category,
-            subcategory: row.subcategory,
+            buy_quantity: row.buy_quantity,
             created_at: row.created_at || null
         });
         const existingIndex = items.findIndex((item) => item.id === remoteItem.id);
@@ -390,7 +519,7 @@ async function refreshSharedItems() {
             applyingSnapshot = true;
             const { data, error } = await supabaseClient
                 .from(TABLE_NAME)
-                .select("id, name, category, subcategory, created_at")
+                .select("id, name, category, buy_quantity, created_at")
                 .order("created_at", { ascending: true })
                 .order("id", { ascending: true });
 
@@ -398,9 +527,22 @@ async function refreshSharedItems() {
                 throw error;
             }
 
+            const { data: remoteCategories, error: categoriesError } = await supabaseClient
+                .from(CATEGORY_TABLE_NAME)
+                .select("name, created_at")
+                .order("created_at", { ascending: true })
+                .order("name", { ascending: true });
+            if (categoriesError) {
+                throw categoriesError;
+            }
+
+            replaceCategoriesFromRemote(remoteCategories, data);
             items = data.map(normalizeItem);
             for (const change of queuedChanges.splice(0)) {
                 applyRemoteChange(change, false);
+            }
+            for (const change of queuedCategoryChanges.splice(0)) {
+                applyRemoteCategoryChange(change, false);
             }
             applyingSnapshot = false;
             syncReady = true;
@@ -419,13 +561,16 @@ async function refreshSharedItems() {
         for (const change of queuedChanges.splice(0)) {
             applyRemoteChange(change, false);
         }
+        for (const change of queuedCategoryChanges.splice(0)) {
+            applyRemoteCategoryChange(change, false);
+        }
         syncReady = false;
         refreshFailed = true;
         persistItems();
         renderItems();
         setSyncStatus(navigator.onLine ? "error" : "offline", navigator.onLine ? "Sync issue" : "Offline");
-        if (error.code === "42703") {
-            setNotice("The shared list needs the category columns. Run the updated supabase-setup.sql in Supabase, then refresh.");
+        if (["42703", "42P01", "PGRST204", "PGRST205"].includes(error.code)) {
+            setNotice("The shared list needs updated category, quantity, and category-table setup. Run the updated supabase-setup.sql in Supabase, then refresh.");
         } else {
             setNotice("Couldn't refresh the shared list. Check the connection and Supabase setup, then try again.");
         }
@@ -441,13 +586,18 @@ async function addItem(name) {
     if (!cleanedName) {
         return false;
     }
+    const category = getCurrentCategory();
+    if (!category) {
+        setNotice("Open a category before adding an item.");
+        return false;
+    }
 
     if (!hasAnyConfig) {
         items.push({
             id: crypto.randomUUID(),
             name: cleanedName,
-            category: categorySelect.value,
-            subcategory: subcategorySelect.hidden ? null : subcategorySelect.value
+            category: category.name,
+            buy_quantity: 0
         });
         persistItems();
         renderItems();
@@ -468,14 +618,14 @@ async function addItem(name) {
     const item = {
         id: crypto.randomUUID(),
         name: cleanedName,
-        category: categorySelect.value,
-        subcategory: subcategorySelect.hidden ? null : subcategorySelect.value
+        category: category.name,
+        buy_quantity: 0
     };
     try {
         const { data, error } = await supabaseClient
             .from(TABLE_NAME)
             .insert(item)
-            .select("id, name, category, subcategory, created_at")
+            .select("id, name, category, buy_quantity, created_at")
             .single();
         if (error) {
             throw error;
@@ -489,6 +639,161 @@ async function addItem(name) {
         return false;
     } finally {
         addingItem = false;
+        updateControls();
+    }
+}
+
+async function addCategory(name) {
+    const cleanedName = name.trim();
+    if (!cleanedName) {
+        return false;
+    }
+
+    if (findCategory(cleanedName)) {
+        setNotice("A category with that name already exists.");
+        return false;
+    }
+
+    if (hasAnyConfig && !syncReady) {
+        setNotice("Wait for the shared list to reconnect before adding a category.");
+        return false;
+    }
+
+    if (!hasAnyConfig) {
+        ensureCategory(cleanedName);
+        persistCategories();
+        renderItems();
+        setNotice("");
+        return true;
+    }
+
+    if (addingCategory) {
+        return false;
+    }
+
+    addingCategory = true;
+    updateControls();
+    try {
+        const { data, error } = await supabaseClient
+            .from(CATEGORY_TABLE_NAME)
+            .insert({ name: cleanedName })
+            .select("name, created_at")
+            .single();
+        if (error) {
+            throw error;
+        }
+
+        applyRemoteCategoryChange({ eventType: "INSERT", new: data });
+        setNotice("");
+        return true;
+    } catch (error) {
+        console.error("Could not add a household category.", error);
+        setNotice(error.code === "23505"
+            ? "A category with that name already exists."
+            : "Couldn't add that category. Check the connection and try again.");
+        return false;
+    } finally {
+        addingCategory = false;
+        updateControls();
+    }
+}
+
+async function setBuyQuantity(id, quantity) {
+    const item = items.find((entry) => entry.id === id);
+    if (!item) {
+        console.error("Could not find the household item to update.", id);
+        return;
+    }
+
+    if (!Number.isInteger(quantity) || quantity < 0 || quantity > 2147483647) {
+        setNotice("That item quantity is outside the supported range.");
+        return;
+    }
+
+    if (hasAnyConfig && !syncReady) {
+        setNotice("Wait for the shared list to reconnect before changing item quantities.");
+        return;
+    }
+
+    if (!hasAnyConfig) {
+        item.buy_quantity = quantity;
+        persistItems();
+        renderItems();
+        return;
+    }
+
+    if (updatingQuantityIds.has(id)) {
+        return;
+    }
+
+    updatingQuantityIds.add(id);
+    updateControls();
+    try {
+        const { error } = await supabaseClient
+            .from(TABLE_NAME)
+            .update({ buy_quantity: quantity })
+            .eq("id", id);
+        if (error) {
+            throw error;
+        }
+
+        const updatedItem = items.find((entry) => entry.id === id);
+        if (updatedItem) {
+            updatedItem.buy_quantity = quantity;
+        }
+        persistItems();
+        renderItems();
+        setNotice("");
+    } catch (error) {
+        console.error("Could not update the item quantity.", error);
+        setNotice("Couldn't update that item quantity. Check the connection and try again.");
+    } finally {
+        updatingQuantityIds.delete(id);
+        updateControls();
+    }
+}
+
+async function clearShoppingList() {
+    if (clearingShoppingList || !items.some((item) => item.buy_quantity > 0)) {
+        return;
+    }
+
+    if (hasAnyConfig && !syncReady) {
+        setNotice("Wait for the shared list to reconnect before clearing items to buy.");
+        return;
+    }
+
+    if (!hasAnyConfig) {
+        items.forEach((item) => {
+            item.buy_quantity = 0;
+        });
+        persistItems();
+        renderItems();
+        return;
+    }
+
+    clearingShoppingList = true;
+    updateControls();
+    try {
+        const { error } = await supabaseClient
+            .from(TABLE_NAME)
+            .update({ buy_quantity: 0 })
+            .gt("buy_quantity", 0);
+        if (error) {
+            throw error;
+        }
+
+        items.forEach((item) => {
+            item.buy_quantity = 0;
+        });
+        persistItems();
+        renderItems();
+        setNotice("");
+    } catch (error) {
+        console.error("Could not clear the shopping list.", error);
+        setNotice("Couldn't clear the shopping list. Check the connection and try again.");
+    } finally {
+        clearingShoppingList = false;
         updateControls();
     }
 }
@@ -535,20 +840,50 @@ form.addEventListener("submit", async (event) => {
     }
 });
 
-categorySelect.addEventListener("change", updateSubcategoryOptions);
+categoryToggle.addEventListener("click", () => {
+    categoryForm.hidden = !categoryForm.hidden;
+    categoryToggle.setAttribute("aria-expanded", String(!categoryForm.hidden));
+    categoryToggle.textContent = categoryForm.hidden ? "+ Add category" : "Cancel";
+    if (!categoryForm.hidden) {
+        categoryInput.focus();
+    }
+});
+
+categoryForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const added = await addCategory(categoryInput.value);
+    if (added) {
+        categoryForm.reset();
+        categoryForm.hidden = true;
+        categoryToggle.setAttribute("aria-expanded", "false");
+        categoryToggle.textContent = "+ Add category";
+        categoryToggle.focus();
+    }
+});
+
+clearShoppingListButton.addEventListener("click", () => {
+    void clearShoppingList();
+});
+
 categoryBack.addEventListener("click", () => {
-    if (canReturnToCategories) {
+    if (previousPage === "categories") {
+        window.history.back();
+    } else {
+        window.location.replace("#categories");
+    }
+});
+shoppingBack.addEventListener("click", () => {
+    if (previousPage === "categories" || previousPage === "category") {
         window.history.back();
     } else {
         window.location.replace("#categories");
     }
 });
 window.addEventListener("hashchange", () => {
-    canReturnToCategories = Boolean(getCurrentCategory());
+    previousPage = currentPage;
+    currentPage = getCurrentPage();
     renderCurrentPage();
 });
-populateCategoryOptions();
-
 function initializeCloudSync() {
     if (!cloudConfigured || supabaseClient || initializingSync) {
         return;
@@ -572,6 +907,11 @@ function initializeCloudSync() {
                     schema: "public",
                     table: TABLE_NAME
                 }, handleRemoteChange)
+                .on("postgres_changes", {
+                    event: "*",
+                    schema: "public",
+                    table: CATEGORY_TABLE_NAME
+                }, handleRemoteCategoryChange)
                 .subscribe((status, error) => {
                     if (status === "SUBSCRIBED") {
                         setSyncStatus("connecting", "Syncing…");

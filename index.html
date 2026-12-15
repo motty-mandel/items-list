@@ -15,9 +15,12 @@
 <body>
     <main class="app-shell">
         <header class="topbar">
-            <a class="brand" href="./" aria-label="Household List home">
+            <a class="brand" href="#categories" aria-label="Household List home">
                 <span class="brand-mark" aria-hidden="true">h</span>
                 <span>little home list</span>
+            </a>
+            <a class="shopping-link" id="shopping-link" href="#shopping-list">
+                Items to buy <span class="shopping-count" id="shopping-count">0</span>
             </a>
             <span class="sync-state" id="sync-state" data-state="connecting" role="status">
                 <span class="status-dot" aria-hidden="true"></span>
@@ -32,19 +35,18 @@
                 <p class="intro-copy">Keep the little things in one place. Changes appear for everyone, as they happen.</p>
             </div>
 
-            <form class="add-form" id="add-form">
-                <label class="sr-only" for="item-input">Add a household item</label>
-                <input id="item-input" name="item" type="text" maxlength="60" placeholder="Add an item..." autocomplete="off" required>
-                <label class="sr-only" for="item-category">Category</label>
-                <select id="item-category" name="category" aria-label="Category"></select>
-                <label class="sr-only" for="item-subcategory">Kitchen location</label>
-                <select id="item-subcategory" name="subcategory" aria-label="Kitchen location"></select>
-                <button class="add-button" id="add-button" type="submit"><span aria-hidden="true">+</span> Add item</button>
-            </form>
-
             <div class="list-heading">
                 <h2>Categories</h2>
                 <span class="item-count" id="item-count">0 items</span>
+            </div>
+
+            <div class="category-tools" id="category-tools">
+                <button class="category-toggle-button" id="category-toggle" type="button" aria-expanded="false">+ Add category</button>
+                <form class="category-form" id="category-form" hidden>
+                    <label class="sr-only" for="category-name">Category name</label>
+                    <input id="category-name" name="category" type="text" maxlength="60" placeholder="Category name..." autocomplete="off" required>
+                    <button class="add-button" id="save-category-button" type="submit">Save category</button>
+                </form>
             </div>
 
             <div class="category-groups" id="category-groups"></div>
@@ -55,8 +57,25 @@
                     <h1 id="category-page-title"></h1>
                     <span class="item-count" id="category-item-count"></span>
                 </div>
+                <form class="add-form" id="add-form">
+                    <label class="sr-only" for="item-input">Add an item to this category</label>
+                    <input id="item-input" name="item" type="text" maxlength="60" placeholder="Add an item..." autocomplete="off" required>
+                    <button class="add-button" id="add-button" type="submit"><span aria-hidden="true">+</span> Add item</button>
+                </form>
                 <div class="category-items" id="category-items"></div>
                 <p class="empty-state category-empty-state" id="category-empty-state" hidden>No items in this category yet. Add one above.</p>
+            </section>
+            <section class="shopping-detail" id="shopping-detail" aria-labelledby="shopping-page-title" hidden>
+                <button class="back-button" id="shopping-back" type="button">← Back</button>
+                <div class="detail-heading">
+                    <h1 id="shopping-page-title">Items to buy</h1>
+                    <div class="shopping-actions">
+                        <span class="item-count" id="shopping-item-count"></span>
+                        <button class="clear-all-button" id="clear-shopping-list" type="button">Clear all</button>
+                    </div>
+                </div>
+                <div class="shopping-items" id="shopping-items"></div>
+                <p class="empty-state shopping-empty-state" id="shopping-empty-state" hidden>Your shopping list is empty. Increase an item's quantity in a category to add it here.</p>
             </section>
             <p class="notice" id="notice" role="status" aria-live="polite"></p>
 

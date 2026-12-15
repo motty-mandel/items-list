@@ -1,11 +1,11 @@
 # Household List setup
 
-The app organizes the shared household list by category. Select a category to open its item page; Kitchen items are grouped under Fridge, Freezer, Pantry, Cabinets, and Countertop. Without Supabase settings, it stays in local-only mode and displays a setup reminder.
+The app organizes the shared household list by category. Add categories from the overview, open one to add its items, and adjust quantities in the shared "Items to buy" list. Without Supabase settings, it stays in local-only mode and displays a setup reminder.
 
 ## Connect Supabase
 
 1. Create a Supabase project.
-2. Open [`supabase-setup.sql`](./supabase-setup.sql), copy its entire contents, and paste those SQL statements into the Supabase SQL Editor. Run the statements; don't enter the filename or its Markdown link. If you already set up the table, run the updated SQL again to add category columns.
+2. Open [`supabase-setup.sql`](./supabase-setup.sql), copy its entire contents, and paste those SQL statements into the Supabase SQL Editor. Run the statements; don't enter the filename or its Markdown link. If you already set up the tables, run the updated SQL again to add category storage and the item quantity column.
 3. In the project settings, copy the **Project URL** and the **publishable key** (or legacy `anon` key). Put them in [`supabase-config.js`](./supabase-config.js):
 
    ```js
@@ -21,6 +21,6 @@ The app organizes the shared household list by category. Select a category to op
 
 ## Access note
 
-This configuration deliberately allows anyone who can reach the app and its public Supabase endpoint to read, add, and remove items. Do not put private information in this list. Anyone can change it; there is no sign-in or household-level access control.
+This configuration deliberately allows anyone who can reach the app and its public Supabase endpoint to read and add categories, add and remove items, and adjust item quantities. Do not put private information in this list. Anyone can change it; there is no sign-in or household-level access control.
 
 The app shows a cached copy while offline and disables edits until the live connection returns, so offline changes cannot silently diverge between devices.
