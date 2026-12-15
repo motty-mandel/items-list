@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#f5f4ed">
+    <meta name="description" content="A shared household list that stays in sync across your devices.">
+    <title>Household List</title>
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="manifest" href="manifest.json">
+    <link rel="stylesheet" href="style.css">
+    <script src="supabase-config.js" defer></script>
+    <script src="app.js" defer></script>
+</head>
+<body>
+    <main class="app-shell">
+        <header class="topbar">
+            <a class="brand" href="./" aria-label="Household List home">
+                <span class="brand-mark" aria-hidden="true">h</span>
+                <span>little home list</span>
+            </a>
+            <span class="sync-state" id="sync-state" data-state="connecting" role="status">
+                <span class="status-dot" aria-hidden="true"></span>
+                <span id="sync-label">Starting…</span>
+            </span>
+        </header>
+
+        <section class="list-card" aria-labelledby="page-title">
+            <div class="intro">
+                <p class="eyebrow">A calmer kind of checklist</p>
+                <h1 id="page-title">Household<br><span>essentials.</span></h1>
+                <p class="intro-copy">Keep the little things in one place. Changes appear for everyone, as they happen.</p>
+            </div>
+
+            <form class="add-form" id="add-form">
+                <label class="sr-only" for="item-input">Add a household item</label>
+                <input id="item-input" name="item" type="text" maxlength="60" placeholder="Add an item..." autocomplete="off" required>
+                <button class="add-button" id="add-button" type="submit"><span aria-hidden="true">+</span> Add item</button>
+            </form>
+
+            <div class="list-heading">
+                <h2>Your list</h2>
+                <span class="item-count" id="item-count">0 items</span>
+            </div>
+
+            <ul class="items-list" id="items-list" aria-live="polite" aria-relevant="additions removals"></ul>
+            <p class="empty-state" id="empty-state" hidden>Your list is empty. Add something you need at home.</p>
+            <p class="notice" id="notice" role="status" aria-live="polite"></p>
+
+            <footer class="card-footer">
+                <span>Small things make a home.</span>
+                <span class="footer-sparkle" aria-hidden="true">✳</span>
+            </footer>
+        </section>
+        <p class="page-note">Shared live when connected <span aria-hidden="true">·</span> Saved for offline viewing</p>
+    </main>
+</body>
+</html>
