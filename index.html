@@ -25,8 +25,8 @@
             </span>
         </header>
 
-        <section class="list-card" aria-labelledby="page-title">
-            <div class="intro">
+        <section class="list-card" id="list-card" aria-labelledby="page-title">
+            <div class="intro" id="home-intro">
                 <p class="eyebrow">A calmer kind of checklist</p>
                 <h1 id="page-title">Household<br><span>essentials.</span></h1>
                 <p class="intro-copy">Keep the little things in one place. Changes appear for everyone, as they happen.</p>
@@ -35,16 +35,29 @@
             <form class="add-form" id="add-form">
                 <label class="sr-only" for="item-input">Add a household item</label>
                 <input id="item-input" name="item" type="text" maxlength="60" placeholder="Add an item..." autocomplete="off" required>
+                <label class="sr-only" for="item-category">Category</label>
+                <select id="item-category" name="category" aria-label="Category"></select>
+                <label class="sr-only" for="item-subcategory">Kitchen location</label>
+                <select id="item-subcategory" name="subcategory" aria-label="Kitchen location"></select>
                 <button class="add-button" id="add-button" type="submit"><span aria-hidden="true">+</span> Add item</button>
             </form>
 
             <div class="list-heading">
-                <h2>Your list</h2>
+                <h2>Categories</h2>
                 <span class="item-count" id="item-count">0 items</span>
             </div>
 
-            <ul class="items-list" id="items-list" aria-live="polite" aria-relevant="additions removals"></ul>
+            <div class="category-groups" id="category-groups"></div>
             <p class="empty-state" id="empty-state" hidden>Your list is empty. Add something you need at home.</p>
+            <section class="category-detail" id="category-detail" aria-labelledby="category-page-title" hidden>
+                <button class="back-button" id="category-back" type="button">← Back to categories</button>
+                <div class="detail-heading">
+                    <h1 id="category-page-title"></h1>
+                    <span class="item-count" id="category-item-count"></span>
+                </div>
+                <div class="category-items" id="category-items"></div>
+                <p class="empty-state category-empty-state" id="category-empty-state" hidden>No items in this category yet. Add one above.</p>
+            </section>
             <p class="notice" id="notice" role="status" aria-live="polite"></p>
 
             <footer class="card-footer">

@@ -1,11 +1,11 @@
 # Household List setup
 
-The app uses Supabase for one shared, real-time list. Without Supabase settings, it stays in local-only mode and displays a setup reminder.
+The app organizes the shared household list by category. Select a category to open its item page; Kitchen items are grouped under Fridge, Freezer, Pantry, Cabinets, and Countertop. Without Supabase settings, it stays in local-only mode and displays a setup reminder.
 
 ## Connect Supabase
 
 1. Create a Supabase project.
-2. Open [`supabase-setup.sql`](./supabase-setup.sql), copy its entire contents, and paste those SQL statements into the Supabase SQL Editor. Run the statements; don't enter the filename or its Markdown link.
+2. Open [`supabase-setup.sql`](./supabase-setup.sql), copy its entire contents, and paste those SQL statements into the Supabase SQL Editor. Run the statements; don't enter the filename or its Markdown link. If you already set up the table, run the updated SQL again to add category columns.
 3. In the project settings, copy the **Project URL** and the **publishable key** (or legacy `anon` key). Put them in [`supabase-config.js`](./supabase-config.js):
 
    ```js
