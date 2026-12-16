@@ -1,4 +1,4 @@
-const CACHE_NAME = "household-list-v12";
+const CACHE_NAME = "household-list-v13";
 const SUPABASE_SDK_URL = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
 const CONFIG_URL = new URL("./supabase-config.js", self.location).href;
 const APP_FILES = [
@@ -8,6 +8,7 @@ const APP_FILES = [
     "./app.js",
     "./supabase-config.js",
     "./manifest.json",
+    "./apple-touch-icon.png",
     "./icon-192.png",
     "./icon-512.png",
     "./icon.svg"
