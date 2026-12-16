@@ -236,6 +236,10 @@ select {
     box-shadow: 0 20px 60px rgba(48, 61, 48, 0.08);
 }
 
+.list-card.is-transitioning {
+    visibility: hidden;
+}
+
 .intro {
     padding: 42px 48px 27px;
 }
@@ -376,6 +380,11 @@ h1 span {
 .category-form {
     display: flex;
     gap: 10px;
+    margin-top: 12px;
+}
+
+.category-form[hidden] {
+    display: none;
 }
 
 .category-form input {
@@ -400,6 +409,9 @@ h1 span {
 }
 
 .category-section {
+    display: flex;
+    align-items: center;
+    gap: 12px;
     padding: 24px 0 20px;
     border-bottom: 1px solid var(--line);
 }
@@ -409,12 +421,53 @@ h1 span {
 }
 
 .category-title {
-    margin: 0 0 10px;
+    min-width: 0;
+    flex: 1;
+    margin: 0;
     color: #355b49;
     font-family: Georgia, "Times New Roman", serif;
     font-size: 24px;
     font-weight: 400;
     letter-spacing: -0.035em;
+}
+
+.category-delete-button {
+    display: grid;
+    width: 34px;
+    height: 34px;
+    flex: 0 0 auto;
+    place-items: center;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: #929a91;
+    cursor: pointer;
+    font-size: 19px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 150ms ease, background 150ms ease, color 150ms ease;
+}
+
+.category-section:hover .category-delete-button,
+.category-section:focus-within .category-delete-button,
+.category-delete-button:focus-visible {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.category-delete-button:hover:not(:disabled) {
+    background: #f8ece7;
+    color: #a5533e;
+}
+
+.category-delete-button:disabled {
+    color: #b7bdb5;
+    cursor: not-allowed;
+}
+
+.category-delete-button:focus-visible {
+    outline: 3px solid #a7bd9e;
+    outline-offset: 3px;
 }
 
 .category-link {
@@ -429,6 +482,11 @@ h1 span {
 
 .category-link:hover {
     color: #23332d;
+}
+
+.category-link-label {
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .category-link:focus-visible,
@@ -453,6 +511,34 @@ h1 span {
 .category-detail,
 .shopping-detail {
     padding: 27px 48px 23px;
+}
+
+.category-detail.is-growing {
+    visibility: hidden;
+}
+
+.category-transition-page,
+.category-transition-title {
+    position: fixed;
+    z-index: 10;
+    pointer-events: none;
+}
+
+.category-transition-page {
+    overflow: hidden;
+    border: 1px solid rgba(47, 68, 56, 0.1);
+    background: #fffefa;
+    box-shadow: 0 20px 60px rgba(48, 61, 48, 0.08);
+}
+
+.category-transition-page .item-row {
+    animation: none;
+}
+
+.category-transition-title {
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    transform-origin: top left;
 }
 
 .category-detail .add-form {
@@ -741,6 +827,13 @@ h1 span {
     .card-footer {
         padding-right: 25px;
         padding-left: 25px;
+    }
+}
+
+@media (hover: none) {
+    .category-delete-button {
+        opacity: 0.65;
+        pointer-events: auto;
     }
 }
 

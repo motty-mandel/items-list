@@ -73,12 +73,19 @@ let queuedChanges = [];
 let queuedCategoryChanges = [];
 let addingItem = false;
 let addingCategory = false;
+let deletingCategoryNames = new Set();
+let deletedCategoryNames = new Map();
 let clearingShoppingList = false;
 let updatingQuantityIds = new Set();
 let initializingSync = false;
 let retrySyncOnCompletion = false;
 let currentPage = "categories";
 let previousPage = null;
+let categoryTransitionOrigin = null;
+let categoryTransitionCleanupTimer = null;
+let categoryTransitionAnimations = [];
+let categoryTransitionElements = [];
+let pendingCategoryBackTransition = null;
 
 function showInstallGuideOnFirstVisit() {
     const isInstalledApp = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
@@ -132,14 +139,28 @@ function ensureCategory(name) {
 
 function persistCategories() {
     try {
-        const customCategories = categories
-            .filter((category) => !defaultCategoryNameSet.has(category.name.toLocaleLowerCase()))
-            .map((category) => category.name);
-        localStorage.setItem(CATEGORY_STORAGE_KEY, JSON.stringify(customCategories));
+        localStorage.setItem(CATEGORY_STORAGE_KEY, JSON.stringify({
+            version: 2,
+            names: categories.map((category) => category.name)
+        }));
     } catch (error) {
         console.error("Could not save household categories on this device.", error);
         setNotice("The category list could not be saved on this device.");
     }
+}
+
+function removeCategoryLocally(name, shouldRender = true) {
+    const category = findCategory(name);
+    if (!category) {
+        return false;
+    }
+
+    categories.splice(categories.indexOf(category), 1);
+    persistCategories();
+    if (shouldRender) {
+        renderItems();
+    }
+    return true;
 }
 
 function loadSavedCategories() {
@@ -152,6 +173,14 @@ function loadSavedCategories() {
         const parsedCategories = JSON.parse(savedCategories);
         if (Array.isArray(parsedCategories) && parsedCategories.every((name) => typeof name === "string")) {
             parsedCategories.forEach(ensureCategory);
+        } else if (
+            parsedCategories &&
+            parsedCategories.version === 2 &&
+            Array.isArray(parsedCategories.names) &&
+            parsedCategories.names.every((name) => typeof name === "string")
+        ) {
+            categories.splice(0, categories.length);
+            parsedCategories.names.forEach(ensureCategory);
         }
     } catch (error) {
         console.error("Could not read saved household categories.", error);
@@ -261,6 +290,20 @@ function updateControls() {
     categoryToggle.disabled = categoryDisabled || addingCategory;
     categoryInput.disabled = categoryDisabled || addingCategory;
     categorySaveButton.disabled = categoryDisabled || addingCategory;
+    categoryGroups.querySelectorAll(".category-delete-button").forEach((button) => {
+        const categoryName = button.dataset.categoryName;
+        const hasItems = items.some((item) => item.category === categoryName);
+        const isDeleting = deletingCategoryNames.has(categoryName);
+        const canDelete = canEdit();
+        button.disabled = !canDelete || hasItems || isDeleting;
+        button.title = hasItems
+            ? "Remove all items before deleting this category"
+            : !canDelete
+                ? "Reconnect to shared sync before deleting a category"
+                : isDeleting
+                    ? "Deleting category..."
+                    : "Delete this empty category";
+    });
     listCard.querySelectorAll(".remove-button, .quantity-button").forEach((button) => {
         const itemId = button.dataset.itemId;
         const item = items.find((entry) => entry.id === itemId);
@@ -378,34 +421,267 @@ function renderCategoryOverview() {
         const link = document.createElement("a");
         link.className = "category-link";
         link.href = `#category/${encodeURIComponent(category.name)}`;
-        link.textContent = category.name;
+        const label = document.createElement("span");
+        label.className = "category-link-label";
+        label.textContent = category.name;
 
         const arrow = document.createElement("span");
         arrow.className = "category-arrow";
         arrow.setAttribute("aria-hidden", "true");
         arrow.textContent = "›";
-        link.append(arrow);
+        link.append(label, arrow);
         heading.append(link);
         section.append(heading);
+
+        const deleteButton = document.createElement("button");
+        deleteButton.className = "category-delete-button";
+        deleteButton.type = "button";
+        deleteButton.dataset.categoryName = category.name;
+        deleteButton.setAttribute("aria-label", `Delete ${category.name} category`);
+        deleteButton.textContent = "×";
+        deleteButton.addEventListener("click", () => {
+            void deleteCategory(category.name);
+        });
+        section.append(deleteButton);
 
         categoryGroups.append(section);
     }
 }
 
+function clearCategoryTransition() {
+    if (categoryTransitionCleanupTimer !== null) {
+        window.clearTimeout(categoryTransitionCleanupTimer);
+        categoryTransitionCleanupTimer = null;
+    }
+
+    for (const animation of categoryTransitionAnimations) {
+        animation.cancel();
+    }
+    categoryTransitionAnimations = [];
+
+    for (const element of categoryTransitionElements) {
+        element.remove();
+    }
+    categoryTransitionElements = [];
+    categoryDetail.classList.remove("is-growing");
+    listCard.classList.remove("is-transitioning");
+}
+
+function createCategoryPageSnapshot() {
+    const page = listCard.cloneNode(true);
+    page.classList.add("category-transition-page");
+    page.removeAttribute("id");
+    page.setAttribute("aria-hidden", "true");
+    page.inert = true;
+    for (const selector of ["#home-intro", "#category-tools", "#category-groups", "#empty-state", "#shopping-detail"]) {
+        const element = page.querySelector(selector);
+        if (element) {
+            element.remove();
+        }
+    }
+
+    const clonedListHeading = page.querySelector(".list-heading");
+    if (clonedListHeading) {
+        clonedListHeading.removeAttribute("hidden");
+    }
+
+    for (const element of page.querySelectorAll("[id]")) {
+        element.removeAttribute("id");
+    }
+
+    page.style.transformOrigin = "top left";
+    return page;
+}
+
+function animateCategoryTransition(origin) {
+    if (!origin || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        return;
+    }
+
+    const title = categoryPageTitle;
+    const titleBounds = title.getBoundingClientRect();
+    const pageBounds = listCard.getBoundingClientRect();
+    if (!titleBounds.width || !titleBounds.height || !pageBounds.width || !pageBounds.height) {
+        return;
+    }
+
+    const sourceLabel = document.createElement("span");
+    sourceLabel.className = "category-transition-title";
+    sourceLabel.textContent = title.textContent;
+    sourceLabel.setAttribute("aria-hidden", "true");
+    const sourceStyle = window.getComputedStyle(categoryGroups.querySelector(".category-link-label"));
+    const targetStyle = window.getComputedStyle(title);
+    Object.assign(sourceLabel.style, {
+        left: `${origin.left}px`,
+        top: `${origin.top}px`,
+        width: `${origin.width}px`,
+        fontFamily: sourceStyle.fontFamily,
+        fontSize: sourceStyle.fontSize,
+        fontWeight: sourceStyle.fontWeight,
+        letterSpacing: sourceStyle.letterSpacing,
+        lineHeight: sourceStyle.lineHeight,
+        color: sourceStyle.color
+    });
+
+    const page = createCategoryPageSnapshot();
+    const clonedTitle = page.querySelector(".category-detail .detail-heading h1");
+    if (clonedTitle) {
+        clonedTitle.style.visibility = "hidden";
+    }
+
+    page.style.left = `${pageBounds.left}px`;
+    page.style.top = `${pageBounds.top}px`;
+    page.style.width = `${pageBounds.width}px`;
+    page.style.height = `${pageBounds.height}px`;
+    page.style.margin = "0";
+
+    if (typeof page.animate !== "function" || typeof sourceLabel.animate !== "function") {
+        return;
+    }
+
+    document.body.append(page, sourceLabel);
+    categoryTransitionElements = [page, sourceLabel];
+    categoryDetail.classList.add("is-growing");
+    listCard.classList.add("is-transitioning");
+
+    const startScaleX = (origin.width + 16) / pageBounds.width;
+    const startScaleY = (origin.height + 10) / pageBounds.height;
+    const startX = origin.left - 8 - pageBounds.left;
+    const startY = origin.top - 5 - pageBounds.top;
+    const pageAnimation = page.animate([
+        {
+            transform: `translate(${startX}px, ${startY}px) scale(${startScaleX}, ${startScaleY})`,
+            borderRadius: "6px"
+        },
+        {
+            transform: "translate(0, 0) scale(1, 1)",
+            borderRadius: "22px"
+        }
+    ], { duration: 520, easing: "cubic-bezier(0.2, 0.72, 0.22, 1)" });
+    const titleAnimation = sourceLabel.animate([
+        {
+            left: `${origin.left}px`,
+            top: `${origin.top}px`,
+            width: `${origin.width}px`,
+            fontSize: sourceStyle.fontSize,
+            letterSpacing: sourceStyle.letterSpacing,
+            lineHeight: sourceStyle.lineHeight,
+            color: sourceStyle.color
+        },
+        {
+            left: `${titleBounds.left}px`,
+            top: `${titleBounds.top}px`,
+            width: `${titleBounds.width}px`,
+            fontSize: targetStyle.fontSize,
+            letterSpacing: targetStyle.letterSpacing,
+            lineHeight: targetStyle.lineHeight,
+            color: targetStyle.color
+        }
+    ], { duration: 520, easing: "cubic-bezier(0.2, 0.72, 0.22, 1)" });
+
+    categoryTransitionAnimations = [pageAnimation, titleAnimation];
+    let finishedAnimations = 0;
+    const revealPageWhenFinished = () => {
+        finishedAnimations += 1;
+        if (finishedAnimations === categoryTransitionAnimations.length) {
+            clearCategoryTransition();
+        }
+    };
+    pageAnimation.onfinish = revealPageWhenFinished;
+    titleAnimation.onfinish = revealPageWhenFinished;
+    categoryTransitionCleanupTimer = window.setTimeout(clearCategoryTransition, 580);
+}
+
+function animateCategoryBackTransition(transition) {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        return;
+    }
+
+    const { page, pageBounds, targetBounds } = transition;
+    page.style.left = `${pageBounds.left}px`;
+    page.style.top = `${pageBounds.top}px`;
+    page.style.width = `${pageBounds.width}px`;
+    page.style.height = `${pageBounds.height}px`;
+    page.style.margin = "0";
+
+    if (typeof page.animate !== "function") {
+        return;
+    }
+
+    document.body.append(page);
+    categoryTransitionElements = [page];
+
+    const endScaleX = targetBounds.width / pageBounds.width;
+    const endScaleY = targetBounds.height / pageBounds.height;
+    const endX = targetBounds.left - pageBounds.left;
+    const endY = targetBounds.top - pageBounds.top;
+    const pageAnimation = page.animate([
+        {
+            transform: "translate(0, 0) scale(1, 1)",
+            borderRadius: "22px"
+        },
+        {
+            transform: `translate(${endX}px, ${endY}px) scale(${endScaleX}, ${endScaleY})`,
+            borderRadius: "6px"
+        }
+    ], { duration: 520, easing: "cubic-bezier(0.2, 0.72, 0.22, 1)" });
+    const categoriesAnimation = listCard.animate([
+        { opacity: 0 },
+        { opacity: 1 }
+    ], { duration: 520, easing: "ease-out", fill: "both" });
+    const pageFadeAnimation = page.animate([
+        { opacity: 1, offset: 0 },
+        { opacity: 1, offset: 0.78 },
+        { opacity: 0, offset: 1 }
+    ], { duration: 520, easing: "linear", fill: "forwards" });
+
+    categoryTransitionAnimations = [pageAnimation, categoriesAnimation, pageFadeAnimation];
+    let finishedAnimations = 0;
+    const finishWhenAllAnimationsEnd = () => {
+        finishedAnimations += 1;
+        if (finishedAnimations === categoryTransitionAnimations.length) {
+            clearCategoryTransition();
+        }
+    };
+    pageAnimation.onfinish = finishWhenAllAnimationsEnd;
+    categoriesAnimation.onfinish = finishWhenAllAnimationsEnd;
+    pageFadeAnimation.onfinish = finishWhenAllAnimationsEnd;
+    categoryTransitionCleanupTimer = window.setTimeout(clearCategoryTransition, 580);
+}
+
 function replaceCategoriesFromRemote(remoteCategories, remoteItems) {
+    const remoteCategoryNames = new Set(remoteCategories.map((category) => category.name.toLocaleLowerCase()));
     const savedCustomNames = categories
         .filter((category) => !defaultCategoryNameSet.has(category.name.toLocaleLowerCase()))
+        .filter((category) => !remoteCategoryNames.has(category.name.toLocaleLowerCase()))
         .map((category) => category.name);
-    categories.splice(0, categories.length, ...defaultCategoryNames.map((name) => ({ name })));
+    const activeCategories = remoteCategories.filter((category) => category.is_deleted !== true);
+    deletedCategoryNames = new Map(
+        remoteCategories
+            .filter((category) => category.is_deleted === true)
+            .map((category) => [category.name.toLocaleLowerCase(), category.name])
+    );
+    categories.splice(0, categories.length);
 
+    for (const name of defaultCategoryNames) {
+        const category = activeCategories.find((entry) => entry.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+        if (category) {
+            ensureCategory(category.name);
+        }
+    }
     for (const name of savedCustomNames) {
         ensureCategory(name);
     }
-    for (const category of remoteCategories) {
-        ensureCategory(category.name);
+    for (const category of activeCategories) {
+        if (!defaultCategoryNameSet.has(category.name.toLocaleLowerCase())) {
+            ensureCategory(category.name);
+        }
     }
     for (const item of remoteItems) {
-        ensureCategory(item.category);
+        const category = ensureCategory(item.category);
+        if (category) {
+            deletedCategoryNames.delete(category.name.toLocaleLowerCase());
+        }
     }
 
     persistCategories();
@@ -413,6 +689,11 @@ function replaceCategoriesFromRemote(remoteCategories, remoteItems) {
 
 function applyRemoteCategoryChange(payload, shouldRender = true) {
     if (payload.eventType === "DELETE") {
+        const name = payload.old && payload.old.name;
+        if (typeof name === "string") {
+            deletedCategoryNames.delete(name.toLocaleLowerCase());
+            removeCategoryLocally(name, shouldRender);
+        }
         return;
     }
 
@@ -421,6 +702,13 @@ function applyRemoteCategoryChange(payload, shouldRender = true) {
         return;
     }
 
+    if (payload.new.is_deleted === true) {
+        deletedCategoryNames.set(name.toLocaleLowerCase(), name);
+        removeCategoryLocally(name, shouldRender);
+        return;
+    }
+
+    deletedCategoryNames.delete(name.toLocaleLowerCase());
     ensureCategory(name);
     persistCategories();
     if (shouldRender) {
@@ -561,7 +849,7 @@ async function refreshSharedItems() {
 
             const { data: remoteCategories, error: categoriesError } = await supabaseClient
                 .from(CATEGORY_TABLE_NAME)
-                .select("name, created_at")
+                .select("name, created_at, is_deleted")
                 .order("created_at", { ascending: true })
                 .order("name", { ascending: true });
             if (categoriesError) {
@@ -706,16 +994,25 @@ async function addCategory(name) {
     addingCategory = true;
     updateControls();
     try {
-        const { data, error } = await supabaseClient
-            .from(CATEGORY_TABLE_NAME)
-            .insert({ name: cleanedName })
-            .select("name, created_at")
-            .single();
+        const deletedName = deletedCategoryNames.get(cleanedName.toLocaleLowerCase());
+        const { data, error } = deletedName
+            ? await supabaseClient
+                .from(CATEGORY_TABLE_NAME)
+                .update({ is_deleted: false })
+                .eq("name", deletedName)
+                .eq("is_deleted", true)
+                .select("name, created_at, is_deleted")
+                .single()
+            : await supabaseClient
+                .from(CATEGORY_TABLE_NAME)
+                .insert({ name: cleanedName })
+                .select("name, created_at, is_deleted")
+                .single();
         if (error) {
             throw error;
         }
 
-        applyRemoteCategoryChange({ eventType: "INSERT", new: data });
+        applyRemoteCategoryChange({ eventType: deletedName ? "UPDATE" : "INSERT", new: data });
         setNotice("");
         return true;
     } catch (error) {
@@ -726,6 +1023,62 @@ async function addCategory(name) {
         return false;
     } finally {
         addingCategory = false;
+        updateControls();
+    }
+}
+
+async function deleteCategory(name) {
+    const category = findCategory(name);
+    if (!category) {
+        return false;
+    }
+
+    if (items.some((item) => item.category === category.name)) {
+        setNotice("Remove all items from this category before deleting it.");
+        return false;
+    }
+
+    if (hasAnyConfig && !syncReady) {
+        setNotice("Wait for the shared list to reconnect before deleting a category.");
+        return false;
+    }
+
+    if (deletingCategoryNames.has(category.name) || !window.confirm(`Delete the empty "${category.name}" category?`)) {
+        return false;
+    }
+
+    if (!hasAnyConfig) {
+        removeCategoryLocally(category.name);
+        setNotice("");
+        return true;
+    }
+
+    deletingCategoryNames.add(category.name);
+    updateControls();
+    try {
+        const { data, error } = await supabaseClient
+            .from(CATEGORY_TABLE_NAME)
+            .update({ is_deleted: true })
+            .eq("name", category.name)
+            .eq("is_deleted", false)
+            .select("name, is_deleted")
+            .single();
+        if (error) {
+            throw error;
+        }
+        if (!data || data.name !== category.name || data.is_deleted !== true) {
+            throw new Error("The category was not archived.");
+        }
+
+        applyRemoteCategoryChange({ eventType: "UPDATE", new: data });
+        setNotice("");
+        return true;
+    } catch (error) {
+        console.error("Could not delete a household category.", error);
+        setNotice("Couldn't delete that category. It may contain items, or Supabase needs the updated category policy.");
+        return false;
+    } finally {
+        deletingCategoryNames.delete(category.name);
         updateControls();
     }
 }
@@ -893,11 +1246,30 @@ categoryForm.addEventListener("submit", async (event) => {
     }
 });
 
+categoryGroups.addEventListener("click", (event) => {
+    const link = event.target.closest(".category-link");
+    if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+        return;
+    }
+
+    categoryTransitionOrigin = link.querySelector(".category-link-label").getBoundingClientRect();
+});
+
 clearShoppingListButton.addEventListener("click", () => {
     void clearShoppingList();
 });
 
 categoryBack.addEventListener("click", () => {
+    const pageBounds = listCard.getBoundingClientRect();
+    const targetBounds = categoryBack.getBoundingClientRect();
+    if (pageBounds.width && pageBounds.height && targetBounds.width && targetBounds.height) {
+        pendingCategoryBackTransition = {
+            page: createCategoryPageSnapshot(),
+            pageBounds,
+            targetBounds
+        };
+    }
+
     if (previousPage === "categories") {
         window.history.back();
     } else {
@@ -912,9 +1284,17 @@ shoppingBack.addEventListener("click", () => {
     }
 });
 window.addEventListener("hashchange", () => {
+    clearCategoryTransition();
     previousPage = currentPage;
     currentPage = getCurrentPage();
     renderCurrentPage();
+    if (previousPage === "category" && currentPage === "categories" && pendingCategoryBackTransition) {
+        animateCategoryBackTransition(pendingCategoryBackTransition);
+    } else if (previousPage === "categories" && currentPage === "category") {
+        animateCategoryTransition(categoryTransitionOrigin);
+    }
+    categoryTransitionOrigin = null;
+    pendingCategoryBackTransition = null;
 });
 function initializeCloudSync() {
     if (!cloudConfigured || supabaseClient || initializingSync) {
