@@ -27,8 +27,15 @@ body {
 
 button,
 input,
-select {
+select,
+textarea {
     font: inherit;
+}
+
+input,
+select,
+textarea {
+    font-size: 16px;
 }
 
 .app-shell {
@@ -130,14 +137,12 @@ select {
 .topbar,
 .brand,
 .sync-state,
-.list-heading,
 .card-footer {
     display: flex;
     align-items: center;
 }
 
 .topbar,
-.list-heading,
 .card-footer {
     justify-content: space-between;
 }
@@ -291,7 +296,6 @@ h1 span {
     outline: none;
     background: #fbfbf7;
     color: var(--ink);
-    font-size: 14px;
     transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 
@@ -345,17 +349,6 @@ h1 span {
     vertical-align: -1px;
 }
 
-.list-heading {
-    padding: 0 48px 13px;
-    border-bottom: 1px solid var(--line);
-}
-
-.list-heading h2 {
-    margin: 0;
-    font-size: 13px;
-    font-weight: 700;
-}
-
 .category-tools {
     padding: 14px 48px;
     border-bottom: 1px solid var(--line);
@@ -396,7 +389,6 @@ h1 span {
     outline: none;
     background: #fbfbf7;
     color: var(--ink);
-    font-size: 13px;
 }
 
 .category-form input:focus {
@@ -797,7 +789,6 @@ h1 span {
         padding-left: 11px;
     }
 
-    .list-heading,
     .category-tools,
     .category-groups {
         padding-right: 25px;
@@ -853,7 +844,6 @@ h1 span {
     }
 
     .intro,
-    .list-heading,
     .category-tools,
     .category-groups,
     .category-detail,

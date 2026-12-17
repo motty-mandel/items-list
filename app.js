@@ -47,9 +47,7 @@ const shoppingItemCount = document.querySelector("#shopping-item-count");
 const shoppingEmptyState = document.querySelector("#shopping-empty-state");
 const clearShoppingListButton = document.querySelector("#clear-shopping-list");
 const homeIntro = document.querySelector("#home-intro");
-const listHeading = document.querySelector(".list-heading");
 const listCard = document.querySelector("#list-card");
-const count = document.querySelector("#item-count");
 const emptyState = document.querySelector("#empty-state");
 const notice = document.querySelector("#notice");
 const syncState = document.querySelector("#sync-state");
@@ -480,11 +478,6 @@ function createCategoryPageSnapshot() {
         }
     }
 
-    const clonedListHeading = page.querySelector(".list-heading");
-    if (clonedListHeading) {
-        clonedListHeading.removeAttribute("hidden");
-    }
-
     for (const element of page.querySelectorAll("[id]")) {
         element.removeAttribute("id");
     }
@@ -752,7 +745,6 @@ function renderCurrentPage() {
     homeIntro.hidden = isDetailPage;
     categoryTools.hidden = isDetailPage;
     form.hidden = !isCategoryPage;
-    listHeading.hidden = isDetailPage;
     categoryGroups.hidden = isDetailPage;
     emptyState.hidden = isDetailPage || items.length !== 0;
     categoryDetail.hidden = !isCategoryPage;
@@ -776,8 +768,6 @@ function renderCurrentPage() {
 
 function renderItems() {
     renderCategoryOverview();
-    const itemTotal = items.length;
-    count.textContent = `${itemTotal} ${itemTotal === 1 ? "item" : "items"}`;
     emptyState.textContent = "Your list is empty. Choose a category above and add something you need at home.";
     shoppingCount.textContent = String(items.reduce((total, item) => total + item.buy_quantity, 0));
     renderCurrentPage();
